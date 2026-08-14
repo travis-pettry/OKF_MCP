@@ -398,6 +398,69 @@ The initial API, configuration format, MCP tools, and implementation details are
 
 The current priority is establishing a small, predictable contract for turning an OKF documentation directory into an authoritative MCP documentation source.
 
+## Building and Running
+
+OKF MCP requires the .NET 10 SDK. From the repository root:
+
+```bash
+dotnet restore
+dotnet build --no-restore
+dotnet test --no-build
+```
+
+Configure the documentation corpus before starting the server. The `Okf` section can be placed in `src/OkfMcp/appsettings.json` or supplied through any normal ASP.NET Core configuration source:
+
+```json
+{
+  "Okf": {
+    "Root": "../../docs/example-sdk",
+    "Name": "Example SDK",
+    "Description": "Authoritative documentation for the Example SDK",
+    "Version": "2.x",
+    "SourceUrl": "https://example.com/docs",
+    "Include": ["**/*.md"],
+    "Exclude": ["drafts/**"]
+  }
+}
+```
+
+Relative roots are resolved from the ASP.NET Core content root. `Root`, `Name`, and `Description` are required, and startup fails with a clear validation error when they are missing or the root directory does not exist.
+
+`Okf:Root` selects the folder containing the OKF bundle. `Okf:Name` and `Okf:Description` are also advertised as the MCP server's name and description during protocol discovery, so an AI client can distinguish multiple OKF MCP instances before calling a tool. Give every configured instance a specific identity, such as `Payments API (Production)` rather than a generic `OKF MCP` name.
+
+Environment variables use the standard double-underscore notation:
+
+```bash
+export Okf__Root=/absolute/path/to/docs
+export Okf__Name="Example SDK"
+export Okf__Description="Authoritative documentation for the Example SDK"
+```
+
+Configuration can also be supplied on the command line:
+
+```bash
+dotnet run --project src/OkfMcp -- \
+  --Okf:Root=/absolute/path/to/docs \
+  --Okf:Name="Example SDK" \
+  --Okf:Description="Authoritative documentation for the Example SDK"
+```
+
+The MCP endpoint is:
+
+```text
+http://localhost:<port>/mcp
+```
+
+It uses the MCP Streamable HTTP transport in stateless mode. Legacy standalone SSE and stdio transports are not enabled. The server exposes these five read-only tools:
+
+* `describe_documentation`
+* `browse_documentation`
+* `search_documentation`
+* `get_document`
+* `get_related_documentation`
+
+`GET /healthz` reports whether the corpus loaded and includes the configured name, description, and corpus counts. The default `AllowedHosts` accepts only `localhost`, `127.0.0.1`, and `[::1]`; deployments on other hosts must configure the exact accepted host names.
+
 ## License
 
 MIT
