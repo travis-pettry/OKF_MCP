@@ -6,6 +6,8 @@ using OkfMcp.Configuration;
 using OkfMcp.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+var port = ServerPortConfiguration.Resolve(builder.Configuration);
+builder.WebHost.UseUrls($"http://localhost:{port}");
 
 builder.Services
     .AddOptions<OkfOptions>()
@@ -26,7 +28,8 @@ builder.Services
     {
         options.SessionMode = HttpServerSessionMode.Stateless;
     })
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    .WithPromptsFromAssembly();
 builder.Services
     .AddOptions<McpServerOptions>()
     .Configure<IOptions<OkfOptions>>((mcpOptions, okfOptions) =>

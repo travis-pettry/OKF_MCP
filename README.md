@@ -6,6 +6,111 @@ OKF MCP turns a directory of curated Markdown documentation into a structured MC
 
 The project is designed especially for libraries and APIs whose documentation may be specialized, fragmented, difficult to discover, or poorly represented in a model's training data.
 
+## Prebuilt Releases
+
+Self-contained downloads for Windows x64, Linux x64, macOS Intel, and macOS Apple Silicon are available from the [latest GitHub Release](https://github.com/travis-pettry/OKF_MCP/releases/latest). A separate .NET installation is not required.
+
+Download and extract the archive for your platform, edit `appsettings.json` with the OKF documentation root, name, and description, then start the server from the extracted directory:
+
+Windows PowerShell:
+
+```powershell
+Expand-Archive .\okf-mcp-1.2.3-win-x64.zip
+Set-Location .\okf-mcp-1.2.3-win-x64
+notepad .\appsettings.json
+.\OkfMcp.exe
+```
+
+Linux or macOS:
+
+```bash
+tar -xzf okf-mcp-1.2.3-linux-x64.tar.gz
+cd okf-mcp-1.2.3-linux-x64
+${EDITOR:-vi} appsettings.json
+./OkfMcp
+```
+
+The packaged server listens at `http://localhost:2526` by default; set `Port` in `appsettings.json`, the `PORT` environment variable, or the `--Port` command-line option to choose another port. Each release includes SHA-256 checksums. See [`releases/README.md`](releases/README.md) for platform selection, checksum verification, unsigned-binary notes, local packaging, and the maintainer release procedure.
+
+## Getting Started
+
+### Prerequisites
+
+Install [Git](https://git-scm.com/downloads) and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+### 1. Build and test the server
+
+```bash
+git clone https://github.com/travis-pettry/OKF_MCP.git
+cd OKF_MCP
+dotnet restore
+dotnet build --no-restore
+dotnet test --no-build
+```
+
+### 2. Prepare an OKF bundle
+
+For a minimal example, create an `index.md` and one concept document. Concept documents must contain YAML frontmatter with a non-empty `type` field:
+
+```text
+docs/example-sdk/
+├── index.md
+└── quickstart.md
+```
+
+`index.md`:
+
+```markdown
+# Example SDK
+
+- [Quickstart](quickstart.md) - Install and use the SDK.
+```
+
+`quickstart.md`:
+
+```markdown
+---
+type: guide
+title: Quickstart
+description: Install and use the Example SDK.
+tags:
+  - getting-started
+---
+
+# Quickstart
+
+Add your documentation here.
+```
+
+### 3. Start OKF MCP
+
+Pass the required corpus settings on the command line. Relative documentation paths are resolved from `src/OkfMcp`:
+
+```bash
+dotnet run --project src/OkfMcp -- \
+  --Okf:Root=../../docs/example-sdk \
+  --Okf:Name="Example SDK" \
+  --Okf:Description="Authoritative documentation for the Example SDK"
+```
+
+The server listens at `http://localhost:2526` by default. For example, append `--Port=8080` to listen at `http://localhost:8080` instead.
+
+### 4. Verify and connect
+
+Confirm that the bundle loaded successfully:
+
+```bash
+curl http://localhost:2526/healthz
+```
+
+Then configure an MCP client to use the Streamable HTTP endpoint:
+
+```text
+http://localhost:2526/mcp
+```
+
+See [Building and Running](#building-and-running) for configuration-file and environment-variable examples, available tools and prompts, and hosting details.
+
 ## Project Goal
 
 The goal of OKF MCP is simple:
@@ -201,6 +306,17 @@ Search should be capable of using information such as:
 Allow an agent to retrieve the complete source documentation for a specific concept.
 
 The original OKF Markdown should remain available so that information is not lost through excessive transformation or summarization.
+
+### Prompted Workflows
+
+Expose reusable, user-selected workflows that guide an agent through the documentation tools for common development tasks. The built-in prompts remain generic so they work for every configured corpus:
+
+* answer a question from documentation
+* build or plan an implementation from documented APIs and configuration
+* troubleshoot an error using documented causes and corrective actions
+* review code or configuration against documented behavior
+
+Prompts guide the client model through discovery, search, retrieval, and related concepts. They do not generate answers inside the server or replace the source Markdown.
 
 ## Configuration
 
@@ -412,6 +528,7 @@ Configure the documentation corpus before starting the server. The `Okf` section
 
 ```json
 {
+  "Port": 2526,
   "Okf": {
     "Root": "../../docs/example-sdk",
     "Name": "Example SDK",
@@ -424,13 +541,14 @@ Configure the documentation corpus before starting the server. The `Okf` section
 }
 ```
 
-Relative roots are resolved from the ASP.NET Core content root. `Root`, `Name`, and `Description` are required, and startup fails with a clear validation error when they are missing or the root directory does not exist.
+Relative roots are resolved from the ASP.NET Core content root. `Root`, `Name`, and `Description` are required, and startup fails with a clear validation error when they are missing or the root directory does not exist. `Port` defaults to `2526` and must be an integer from `1` through `65535`.
 
 `Okf:Root` selects the folder containing the OKF bundle. `Okf:Name` and `Okf:Description` are also advertised as the MCP server's name and description during protocol discovery, so an AI client can distinguish multiple OKF MCP instances before calling a tool. Give every configured instance a specific identity, such as `Payments API (Production)` rather than a generic `OKF MCP` name.
 
 Environment variables use the standard double-underscore notation:
 
 ```bash
+export PORT=8080
 export Okf__Root=/absolute/path/to/docs
 export Okf__Name="Example SDK"
 export Okf__Description="Authoritative documentation for the Example SDK"
@@ -440,15 +558,16 @@ Configuration can also be supplied on the command line:
 
 ```bash
 dotnet run --project src/OkfMcp -- \
+  --Port=8080 \
   --Okf:Root=/absolute/path/to/docs \
   --Okf:Name="Example SDK" \
   --Okf:Description="Authoritative documentation for the Example SDK"
 ```
 
-The MCP endpoint is:
+With the example port above, the MCP endpoint is:
 
 ```text
-http://localhost:<port>/mcp
+http://localhost:8080/mcp
 ```
 
 It uses the MCP Streamable HTTP transport in stateless mode. Legacy standalone SSE and stdio transports are not enabled. The server exposes these five read-only tools:
@@ -458,6 +577,15 @@ It uses the MCP Streamable HTTP transport in stateless mode. Legacy standalone S
 * `search_documentation`
 * `get_document`
 * `get_related_documentation`
+
+It also exposes four user-selected workflow prompts:
+
+* `answer_with_documentation`
+* `build_from_documentation`
+* `troubleshoot_with_documentation`
+* `review_against_documentation`
+
+Each prompt incorporates the configured corpus name and version, directs the client model to retrieve complete documents before making exact claims, and requires supporting concept titles and canonical IDs. Optional prompt arguments let users provide audience, environment, constraints, diagnostic context, or intended behavior.
 
 `GET /healthz` reports whether the corpus loaded and includes the configured name, description, and corpus counts. The default `AllowedHosts` accepts only `localhost`, `127.0.0.1`, and `[::1]`; deployments on other hosts must configure the exact accepted host names.
 

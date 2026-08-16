@@ -427,3 +427,8 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Track release documentation while keeping generated archives out of Git.
+!/releases/
+releases/**
+!releases/README.md
