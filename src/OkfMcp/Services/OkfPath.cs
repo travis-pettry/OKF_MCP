@@ -70,7 +70,8 @@ public static class OkfPath
             return false;
         }
 
-        if (Uri.TryCreate(target, UriKind.Absolute, out var absoluteUri) &&
+        if (!target.StartsWith("/", StringComparison.Ordinal) &&
+            Uri.TryCreate(target, UriKind.Absolute, out var absoluteUri) &&
             !string.IsNullOrEmpty(absoluteUri.Scheme))
         {
             return false;
